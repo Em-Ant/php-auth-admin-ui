@@ -82,6 +82,10 @@ describe("users flow", () => {
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Email"), "erin@example.com");
     await user.type(within(dialog).getByLabelText("Password"), "ChangeMe123");
+    await user.type(
+      within(dialog).getByLabelText("Confirm password"),
+      "ChangeMe123",
+    );
     await user.click(
       within(dialog).getByRole("button", { name: "Create user" }),
     );
@@ -93,6 +97,56 @@ describe("users flow", () => {
       getMockDb().users.find((user) => user.email === "erin@example.com")
         ?.realm_id,
     ).toBe(TEST_REALM);
+  });
+
+  it("blocks creation when the passwords do not match", async () => {
+    const user = userEvent.setup();
+    renderRoute(`/${TEST_REALM}/users`);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Create user" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.type(
+      within(dialog).getByLabelText("Email"),
+      "frank@example.com",
+    );
+    await user.type(within(dialog).getByLabelText("Password"), "ChangeMe123");
+    await user.type(
+      within(dialog).getByLabelText("Confirm password"),
+      "ChangeMe124",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Create user" }),
+    );
+
+    expect(
+      await within(dialog).findByText("Passwords do not match."),
+    ).toBeInTheDocument();
+    expect(
+      getMockDb().users.find((user) => user.email === "frank@example.com"),
+    ).toBeUndefined();
+  });
+
+  it("toggles the password visibility", async () => {
+    const user = userEvent.setup();
+    renderRoute(`/${TEST_REALM}/users`);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Create user" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const password = within(dialog).getByLabelText("Password");
+    expect(password).toHaveAttribute("type", "password");
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Show password" }),
+    );
+
+    expect(password).toHaveAttribute("type", "text");
+    expect(
+      within(dialog).getByRole("button", { name: "Hide password" }),
+    ).toBeInTheDocument();
   });
 
   it("shows the delete guard message", async () => {

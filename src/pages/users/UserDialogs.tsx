@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import {
   assignUserRoleThunk,
@@ -79,6 +80,8 @@ export const UserForm = ({
   const [email, setEmail] = useState(initial.email);
   const [name, setName] = useState(initial.name);
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [valid, setValid] = useState(initial.valid);
   const [verified, setVerified] = useState(initial.email_verified);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -91,6 +94,9 @@ export const UserForm = ({
     }
     if (mode === "create" && !password) {
       nextErrors.password = "A password is required.";
+    }
+    if (password !== confirmPassword) {
+      nextErrors.confirmPassword = "Passwords do not match.";
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -134,19 +140,45 @@ export const UserForm = ({
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor="user-password">Password</Label>
-        <Input
-          id="user-password"
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          aria-invalid={errors.password !== undefined}
-          placeholder={
-            mode === "edit" ? "Empty keeps the current password…" : undefined
-          }
-        />
+        <div className="flex gap-2">
+          <Input
+            id="user-password"
+            type={showPassword ? "text" : "password"}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            aria-invalid={errors.password !== undefined}
+            placeholder={
+              mode === "edit" ? "Empty keeps the current password…" : undefined
+            }
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => setShowPassword((visible) => !visible)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-pressed={showPassword}
+          >
+            {showPassword ? <EyeOff /> : <Eye />}
+          </Button>
+        </div>
         <FieldNote
           error={errors.password}
           hint="Plaintext over TLS; the backend hashes it and never stores it here."
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="user-password-confirm">Confirm password</Label>
+        <Input
+          id="user-password-confirm"
+          type={showPassword ? "text" : "password"}
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+          aria-invalid={errors.confirmPassword !== undefined}
+        />
+        <FieldNote
+          error={errors.confirmPassword}
+          hint="Re-enter to guard against a typo — a stored password cannot be read back."
         />
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
