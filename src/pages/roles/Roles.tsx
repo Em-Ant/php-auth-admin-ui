@@ -66,6 +66,17 @@ export const Roles = () => {
     void setSearchParams(next);
   };
 
+  const roleScopeValue =
+    params.role_type === "realm" ? "realm" : (params.client_id ?? "");
+
+  const changeRoleScope = (value: string) => {
+    if (value === "realm") {
+      updateParams({ role_type: "realm", client_id: undefined });
+      return;
+    }
+    updateParams({ role_type: undefined, client_id: value || undefined });
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-4">
@@ -84,15 +95,16 @@ export const Roles = () => {
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-64">
           <EntitySelect
-            label="Client"
-            value={params.client_id ?? ""}
-            onChange={(value) =>
-              updateParams({ client_id: value || undefined })
-            }
-            options={clients.map((client) => ({
-              id: client.id,
-              name: client.name,
-            }))}
+            label="Realm or client"
+            value={roleScopeValue}
+            onChange={changeRoleScope}
+            options={[
+              { id: "realm", name: "Realm roles" },
+              ...clients.map((client) => ({
+                id: client.id,
+                name: client.name,
+              })),
+            ]}
             allLabel="All roles"
           />
         </div>

@@ -195,7 +195,7 @@ Beyond `limit`/`offset`, these query params are supported per endpoint. They com
 | `/admin/sessions` | `realm_id`, `user_id` |
 | `/admin/logins` | `realm_id`, `client_id` |
 | `/admin/offline-sessions` | `realm_id`, `user_id`, `client_id` |
-| `/admin/roles` | `realm_id`, `client_id` |
+| `/admin/roles` | `realm_id`, `client_id`, `role_type` (`realm` \| `client`) |
 | `/admin/audit-logs` | `action`, `actor_type`, `target_type`, `realm_id`, `from`, `to` |
 | `/admin/users/{id}/roles` | pagination only |
 | `/admin/clients/{id}/scope-roles` | pagination only |
@@ -208,10 +208,14 @@ Beyond `limit`/`offset`, these query params are supported per endpoint. They com
 > and `\` in the term match literally. Terms over 128 chars are truncated. Combines with
 > `realm_id` (AND) and pagination as usual.
 >
-> **Filter values are not validated.** An unrecognised `action`, `actor_type`, `target_type`
-> or date is not rejected — it silently falls back to its default rather than returning a
-> `400`. Do not invent values for dropdowns, and treat an unexpectedly empty or broad result
-> as a bad filter value first.
+> **Filter values are not validated.** An unrecognised `action`, `actor_type`, `target_type`,
+> `role_type` or date is not rejected — it silently falls back to its default rather than
+> returning a `400`. Do not invent values for dropdowns, and treat an unexpectedly empty or
+> broad result as a bad filter value first.
+>
+> **`role_type` splits roles by owner.** On `/admin/roles`, `role_type=realm` selects roles
+> whose `client_id` is null and `role_type=client` selects roles whose `client_id` is set;
+> it composes with `realm_id` and `client_id` (AND).
 
 ### Value formats
 
@@ -449,6 +453,7 @@ active offline session. (Logins are not checked; they go with the sessions.)
 ### 5.5 Roles and user-role assignment
 
 Roles are either realm roles (`client_id: null`) or client roles (`client_id` set).
+`GET /admin/roles` accepts `role_type=realm|client` to list one kind without naming a client.
 
 ```json
 {

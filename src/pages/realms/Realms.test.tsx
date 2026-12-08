@@ -98,6 +98,23 @@ describe("realms flow", () => {
     ).toBeInTheDocument();
   });
 
+  it("clears the applied search with the clear button", async () => {
+    const user = userEvent.setup();
+    const router = renderAt("/realms?q=adm");
+
+    await screen.findByRole("link", { name: "admin" });
+    expect(screen.queryByRole("link", { name: "test" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+
+    expect(
+      await screen.findByRole("link", { name: "test" }),
+    ).toBeInTheDocument();
+    expect(
+      new URLSearchParams(router.state.location.search).get("q"),
+    ).toBeNull();
+  });
+
   it("activates a realm and stays on the page", async () => {
     const user = userEvent.setup();
     const router = renderAt("/realms");

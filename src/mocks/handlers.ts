@@ -588,10 +588,18 @@ const roleHandlers = [
     const url = new URL(request.url);
     const realmId = url.searchParams.get("realm_id");
     const clientId = url.searchParams.get("client_id");
+    const roleTypeParam = url.searchParams.get("role_type");
+    const roleType =
+      roleTypeParam === "realm" || roleTypeParam === "client"
+        ? roleTypeParam
+        : null;
     const items = getMockDb().roles.filter(
       (role) =>
         (realmId === null || role.realm_id === realmId) &&
-        (clientId === null || role.client_id === clientId),
+        (clientId === null || role.client_id === clientId) &&
+        (roleType === null ||
+          (roleType === "realm" && role.client_id === null) ||
+          (roleType === "client" && role.client_id !== null)),
     );
     return HttpResponse.json(paginate(items, url));
   }),

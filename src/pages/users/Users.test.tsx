@@ -53,6 +53,25 @@ describe("users flow", () => {
     expect(screen.queryByRole("link", { name: "dan@example.com" })).toBeNull();
   });
 
+  it("clears the search filter from the input", async () => {
+    const user = userEvent.setup();
+    const { router } = renderRoute(`/${TEST_REALM}/users?q=ada`);
+
+    await screen.findByRole("link", { name: "ada@example.com" });
+    expect(
+      screen.queryByRole("link", { name: "carol@example.com" }),
+    ).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+
+    expect(
+      await screen.findByRole("link", { name: "carol@example.com" }),
+    ).toBeInTheDocument();
+    expect(
+      new URLSearchParams(router.state.location.search).get("q"),
+    ).toBeNull();
+  });
+
   it("creates a user in the active realm", async () => {
     const user = userEvent.setup();
     renderRoute(`/${TEST_REALM}/users`);

@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   afterAll,
@@ -37,6 +37,7 @@ afterAll(() => mockServer.close());
 
 const TEST_REALM = "11111111-1111-1111-1111-111111111111";
 const ADMIN_ROLE_ID = "r0000000-0000-0000-0000-000000000001";
+const SPA_CLIENT = "c0000000-0000-0000-0000-000000000002";
 
 describe("roles flow", () => {
   it("lists roles with scope badges", async () => {
@@ -46,6 +47,41 @@ describe("roles flow", () => {
       await screen.findByRole("link", { name: "admin" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "viewer" })).toBeInTheDocument();
+  });
+
+  it("filters to realm roles", async () => {
+    const user = userEvent.setup();
+    const { router } = renderRoute(`/${TEST_REALM}/roles`);
+
+    await screen.findByRole("link", { name: "viewer" });
+    await user.selectOptions(screen.getByLabelText("Realm or client"), "realm");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "viewer" })).toBeNull(),
+    );
+    expect(screen.getByRole("link", { name: "admin" })).toBeInTheDocument();
+    expect(
+      new URLSearchParams(router.state.location.search).get("role_type"),
+    ).toBe("realm");
+  });
+
+  it("filters to one client's roles", async () => {
+    const user = userEvent.setup();
+    const { router } = renderRoute(`/${TEST_REALM}/roles`);
+
+    await screen.findByRole("link", { name: "admin" });
+    await user.selectOptions(
+      screen.getByLabelText("Realm or client"),
+      SPA_CLIENT,
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "admin" })).toBeNull(),
+    );
+    expect(screen.getByRole("link", { name: "viewer" })).toBeInTheDocument();
+    expect(
+      new URLSearchParams(router.state.location.search).get("client_id"),
+    ).toBe(SPA_CLIENT);
   });
 
   it("creates a realm role in the active realm", async () => {

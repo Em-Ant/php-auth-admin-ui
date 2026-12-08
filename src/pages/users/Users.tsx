@@ -18,8 +18,8 @@ import {
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
-import { Input } from "@/shared/ui/input";
 import { Pager } from "@/shared/ui/pager";
+import { SearchInput } from "@/shared/ui/search-input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import {
   Table,
@@ -91,12 +91,16 @@ export const Users = () => {
             <label htmlFor="users-q" className="text-sm font-medium">
               Search
             </label>
-            <Input
+            <SearchInput
               id="users-q"
               value={query}
-              placeholder="Email or name prefix…"
-              onChange={(event) => setQuery(event.target.value)}
-              className="w-64"
+              placeholder="Email or name prefix..."
+              clearable={query !== "" || params.q !== undefined}
+              onChange={setQuery}
+              onClear={() => {
+                setQuery("");
+                updateParams({ q: undefined });
+              }}
             />
           </div>
           <Button type="submit" variant="outline">

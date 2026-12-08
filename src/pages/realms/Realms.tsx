@@ -13,7 +13,7 @@ import { useAppDispatch, useAppSelector } from "@/shared/lib";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
-import { Input } from "@/shared/ui/input";
+import { SearchInput } from "@/shared/ui/search-input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import {
   Table,
@@ -100,12 +100,16 @@ export const Realms = () => {
             <label htmlFor="realms-q" className="text-sm font-medium">
               Search
             </label>
-            <Input
+            <SearchInput
               id="realms-q"
               value={query}
               placeholder="Name prefix..."
-              onChange={(event) => setQuery(event.target.value)}
-              className="w-64"
+              clearable={query !== "" || params.q !== undefined}
+              onChange={setQuery}
+              onClear={() => {
+                setQuery("");
+                updateParams({ q: undefined });
+              }}
             />
           </div>
           <Button type="submit" variant="outline">
@@ -180,26 +184,28 @@ export const Realms = () => {
                       </TableCell>
                       <TableCell>{realm.created_at}</TableCell>
                       <TableCell className="text-right">
-                        {realm.id === activeRealmId ? (
-                          <Badge variant="secondary">
-                            <Check />
-                            Active
-                          </Badge>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={`Activate realm ${realm.name}`}
-                            onClick={() =>
-                              activateRealm({
-                                id: realm.id,
-                                name: realm.name,
-                              })
-                            }
-                          >
-                            Activate
-                          </Button>
-                        )}
+                        <div className="flex h-7 items-center justify-end">
+                          {realm.id === activeRealmId ? (
+                            <Badge variant="secondary">
+                              <Check />
+                              Active
+                            </Badge>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Activate realm ${realm.name}`}
+                              onClick={() =>
+                                activateRealm({
+                                  id: realm.id,
+                                  name: realm.name,
+                                })
+                              }
+                            >
+                              Activate
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}

@@ -6,6 +6,7 @@ export {
   listRoles,
   type RolesApiError,
   type RolesListParams,
+  type RoleType,
   type UpdateRoleInput,
   updateRole,
 } from "./api";
