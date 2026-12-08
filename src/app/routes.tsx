@@ -606,5 +606,5 @@ export const createRoutes = (store: AppStore) => {
   ];
 };
 
-// Vite's base is "/admin-ui/"; React Router wants a basename without the slash.
+// Vite's base is "/id/admin/gui/"; React Router wants a basename without the slash.
 export const base = { basename: basePath === "" ? "/" : basePath };

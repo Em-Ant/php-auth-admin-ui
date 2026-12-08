@@ -31,8 +31,9 @@ pnpm install
 pnpm dev
 ```
 
-Open <http://localhost:5173/admin-ui/>. The `/admin-ui/` base path comes from
-`vite.config.ts` and matches the deployed folder, not the repository name.
+Open <http://localhost:5173/id/admin/gui/>. The `/id/admin/gui/` base path comes
+from `vite.config.ts` and mirrors the production URL; React Router derives its
+basename from it.
 
 Sign-in is handled by the backend: the SPA redirects to the `admin` realm and
 the backend serves the login form. The seeded dev operator is
@@ -56,7 +57,7 @@ target different backends. It is copied into `dist/` as-is.
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` | Vite dev server at `http://localhost:5173/admin-ui/`. |
+| `pnpm dev` | Vite dev server at `http://localhost:5173/id/admin/gui/`. |
 | `pnpm start:mock` | Same, but the admin API is served by the MSW mock (real login, mocked data). |
 | `pnpm build` | Typechecks with `tsc -b`, then builds `dist/`. |
 | `pnpm preview` | Serves the production build locally. |
@@ -132,13 +133,18 @@ src/
 
 ## Deployment
 
-- `pnpm build` emits a static app under `dist/`, served from `/admin-ui/`.
-- The host must rewrite unknown `/admin-ui/*` paths to `index.html`. Without
-  that fallback, reloading a deep link (for example `/admin-ui/realms`) returns
-  404. `vite preview` provides the fallback; a plain static folder does not.
-- Replace `dist/config.json` per environment (or edit `public/config.json`
-  before building) and pin the backend's `allowed_origins` to the deployed
-  origin instead of `*`.
+- `pnpm build` emits a static app under `dist/`. Upload its contents to the
+  `gui_admin/` folder of the php-auth server (a sibling of `db_admin/`).
+- The base is fixed to `/id/admin/gui/` in `vite.config.ts`. The backend serves
+  that folder through the Slim route `/admin/gui` (server `base_path` is `/id`),
+  and a PHP controller returns `index.html` for unknown paths — so deep links
+  like `/id/admin/gui/realms` reload correctly with no host rewrite rules.
+- Replace `config.json` per environment (edit the uploaded copy, or edit
+  `public/config.json` before building) and pin the backend's `allowed_origins`
+  to the deployed origin instead of `*`. When the UI is served from the same
+  origin as the API, CORS is moot.
+- Register the deployed redirect URI on the `admin-ui` client (the dev seed uses
+  `http://localhost:5173/*`).
 
 ## License
 

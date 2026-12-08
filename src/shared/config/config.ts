@@ -15,7 +15,7 @@ export interface Config {
 
 let config: Config | null = null;
 
-// Resolve against the Vite base so deep links (e.g. /admin-ui/realms) still
+// Resolve against the Vite base so deep links (e.g. /id/admin/gui/realms) still
 // find the runtime config. A relative "./config.json" would resolve against
 // the current route instead of the app root.
 export const getConfig = async (

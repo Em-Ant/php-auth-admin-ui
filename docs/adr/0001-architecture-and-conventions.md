@@ -87,7 +87,7 @@ working rules rather than slogans.
 |---|---|---|
 | UI runtime | React 19 + React DOM | Current stable, required by the shadcn components. |
 | Language | TypeScript 6, strict, project references | Types are the contract with the admin API; `tsc -b` is the typecheck and build gate. |
-| Build/dev | Vite 8 + `@vitejs/plugin-react` | Fast dev server, static build, no SSR requirement. The base is `/admin-ui/` because the app is deployed in its own folder; a dev proxy for `/api` exists but the app uses `apiHome` from runtime config. |
+| Build/dev | Vite 8 + `@vitejs/plugin-react` | Fast dev server, static build, no SSR requirement. The base is `/id/admin/gui/` — the php-auth server serves the build through the `/admin/gui` route; a dev proxy for `/api` exists but the app uses `apiHome` from runtime config. |
 | Package manager | pnpm | Lockfile is committed; single tool for install, scripts and workspace-friendly layout. |
 | Routing | React Router 7 in data mode | Guards and redirects resolve before render. Details are in ADR-0002. |
 | Application state | Redux Toolkit 2 + React Redux 9 | Single source of truth for session and server data; ADR-0003. RTK Query is deliberately absent. |

@@ -99,7 +99,7 @@ Neither adds a migration, route prefix, or per-realm authorization.
 
 ## Consequences
 
-- Deep links are shareable and reload-safe: `/admin-ui/adc8cc40.../clients`
+- Deep links are shareable and reload-safe: `/id/admin/gui/adc8cc40.../clients`
   reproduces the exact realm.
 - Filters and dialogs shrink: the Realm `EntitySelect` disappears from every
   toolbar and form, and the `realm_id` and its validation leave the page params.
