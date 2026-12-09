@@ -1,4 +1,10 @@
-import { type LoaderFunctionArgs, Navigate, redirect } from "react-router";
+import {
+  type LoaderFunctionArgs,
+  Navigate,
+  Outlet,
+  redirect,
+  useOutletContext,
+} from "react-router";
 import { fetchAuditLogById, fetchAuditLogs } from "@/entities/audit-logs";
 import {
   fetchClientById,
@@ -10,7 +16,12 @@ import {
   fetchOfflineSessionById,
   fetchOfflineSessions,
 } from "@/entities/offline-sessions";
-import { fetchRealmById, fetchRealms } from "@/entities/realms";
+import {
+  fetchRealmById,
+  fetchRealmOptions,
+  fetchRealms,
+  selectRealmOptions,
+} from "@/entities/realms";
 import { fetchRoleById, fetchRoles } from "@/entities/roles";
 import { fetchSessions } from "@/entities/sessions";
 import { fetchUserById, fetchUserRoles, fetchUsers } from "@/entities/users";
@@ -35,11 +46,17 @@ import { RoleDetail, Roles, readRolesListParams } from "@/pages/roles";
 import { readSessionsListParams, Sessions } from "@/pages/sessions";
 import { readUsersListParams, UserDetail, Users } from "@/pages/users";
 import { ADMIN_ROLE, getUser, hasRole, isAuthenticated } from "@/shared/auth";
+import { realmScope } from "@/shared/lib";
 import { Loader } from "@/shared/ui/Loader";
 import bootstrap from "./bootstrap";
 import { ErrorPage } from "./error";
-import { Layout } from "./layout";
+import { Layout, SCOPED_ROOTS, type ShellOutletContext } from "./layout";
 import { requestLogin, setOperator } from "./model/operator";
+import {
+  resolveActiveRealm,
+  selectActiveRealmId,
+  setActiveRealm,
+} from "./model/realm";
 import type { AppStore } from "./store/store";
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -93,6 +110,9 @@ const createRealmsListLoader =
     store.dispatch(
       fetchRealms(readRealmsListParams(new URL(request.url).searchParams)),
     );
+    // The catalog is the source of truth for the active realm's default
+    // resolution (see app/model/realm listener).
+    store.dispatch(fetchRealmOptions());
     return null;
   };
 
@@ -108,12 +128,14 @@ const createRealmDetailLoader =
 
 const createClientsListLoader =
   (store: AppStore) =>
-  async ({ request }: LoaderFunctionArgs) => {
+  async ({ params, request }: LoaderFunctionArgs) => {
     await bootstrap();
     store.dispatch(
-      fetchClients(readClientsListParams(new URL(request.url).searchParams)),
+      fetchClients({
+        ...readClientsListParams(new URL(request.url).searchParams),
+        ...realmScope(params.realmId),
+      }),
     );
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
     return null;
   };
 
@@ -128,8 +150,9 @@ const createClientDetailLoader =
       .dispatch(fetchClientById(params.id))
       .unwrap()
       .catch(() => null);
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
     if (client) {
+      // The realm scope backs the scope picker when the client inherits it.
+      store.dispatch(fetchRealmById(client.realm_id));
       store.dispatch(fetchScopeRoles(client.id));
       store.dispatch(
         fetchRoles({
@@ -144,12 +167,14 @@ const createClientDetailLoader =
 
 const createUsersListLoader =
   (store: AppStore) =>
-  async ({ request }: LoaderFunctionArgs) => {
+  async ({ params, request }: LoaderFunctionArgs) => {
     await bootstrap();
     store.dispatch(
-      fetchUsers(readUsersListParams(new URL(request.url).searchParams)),
+      fetchUsers({
+        ...readUsersListParams(new URL(request.url).searchParams),
+        ...realmScope(params.realmId),
+      }),
     );
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
     return null;
   };
 
@@ -164,7 +189,6 @@ const createUserDetailLoader =
       .dispatch(fetchUserById(params.id))
       .unwrap()
       .catch(() => null);
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
     if (user) {
       store.dispatch(fetchUserRoles(user.id));
       store.dispatch(
@@ -180,15 +204,18 @@ const createUserDetailLoader =
 
 const createRolesListLoader =
   (store: AppStore) =>
-  async ({ request }: LoaderFunctionArgs) => {
+  async ({ params, request }: LoaderFunctionArgs) => {
     await bootstrap();
-    const params = readRolesListParams(new URL(request.url).searchParams);
-    store.dispatch(fetchRoles(params));
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
-    if (params.realm_id) {
+    store.dispatch(
+      fetchRoles({
+        ...readRolesListParams(new URL(request.url).searchParams),
+        ...realmScope(params.realmId),
+      }),
+    );
+    if (params.realmId) {
       store.dispatch(
         fetchClients({
-          realm_id: params.realm_id,
+          realm_id: params.realmId,
           limit: CATALOG_LIMIT,
           offset: 0,
         }),
@@ -208,7 +235,6 @@ const createRoleDetailLoader =
       .dispatch(fetchRoleById(params.id))
       .unwrap()
       .catch(() => null);
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
     if (role) {
       store.dispatch(
         fetchClients({
@@ -223,42 +249,77 @@ const createRoleDetailLoader =
 
 const createSessionsListLoader =
   (store: AppStore) =>
-  async ({ request }: LoaderFunctionArgs) => {
+  async ({ params, request }: LoaderFunctionArgs) => {
     await bootstrap();
-    const params = readSessionsListParams(new URL(request.url).searchParams);
-    store.dispatch(fetchSessions(params));
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
-    // Name resolution for the user/client columns needs the catalogs even
-    // without a realm filter.
-    store.dispatch(fetchUsers({ limit: CATALOG_LIMIT, offset: 0 }));
-    store.dispatch(fetchClients({ limit: CATALOG_LIMIT, offset: 0 }));
+    store.dispatch(
+      fetchSessions({
+        ...readSessionsListParams(new URL(request.url).searchParams),
+        ...realmScope(params.realmId),
+      }),
+    );
+    // Name resolution for the user column needs the realm's users.
+    if (params.realmId) {
+      store.dispatch(
+        fetchUsers({
+          realm_id: params.realmId,
+          limit: CATALOG_LIMIT,
+          offset: 0,
+        }),
+      );
+    }
     return null;
   };
 
 const createLoginsListLoader =
   (store: AppStore) =>
-  async ({ request }: LoaderFunctionArgs) => {
+  async ({ params, request }: LoaderFunctionArgs) => {
     await bootstrap();
-    const params = readLoginsListParams(new URL(request.url).searchParams);
-    store.dispatch(fetchLogins(params));
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
-    store.dispatch(fetchClients({ limit: CATALOG_LIMIT, offset: 0 }));
+    store.dispatch(
+      fetchLogins({
+        ...readLoginsListParams(new URL(request.url).searchParams),
+        ...realmScope(params.realmId),
+      }),
+    );
+    // Name resolution for the client column needs the realm's clients.
+    if (params.realmId) {
+      store.dispatch(
+        fetchClients({
+          realm_id: params.realmId,
+          limit: CATALOG_LIMIT,
+          offset: 0,
+        }),
+      );
+    }
     return null;
   };
 
 const createOfflineSessionsListLoader =
   (store: AppStore) =>
-  async ({ request }: LoaderFunctionArgs) => {
+  async ({ params, request }: LoaderFunctionArgs) => {
     await bootstrap();
-    const params = readOfflineSessionsListParams(
-      new URL(request.url).searchParams,
+    store.dispatch(
+      fetchOfflineSessions({
+        ...readOfflineSessionsListParams(new URL(request.url).searchParams),
+        ...realmScope(params.realmId),
+      }),
     );
-    store.dispatch(fetchOfflineSessions(params));
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
-    // Name resolution for the user/client columns needs the catalogs even
-    // without a realm filter.
-    store.dispatch(fetchUsers({ limit: CATALOG_LIMIT, offset: 0 }));
-    store.dispatch(fetchClients({ limit: CATALOG_LIMIT, offset: 0 }));
+    // Name resolution for the user/client columns needs the realm's catalogs.
+    if (params.realmId) {
+      store.dispatch(
+        fetchUsers({
+          realm_id: params.realmId,
+          limit: CATALOG_LIMIT,
+          offset: 0,
+        }),
+      );
+      store.dispatch(
+        fetchClients({
+          realm_id: params.realmId,
+          limit: CATALOG_LIMIT,
+          offset: 0,
+        }),
+      );
+    }
     return null;
   };
 
@@ -273,7 +334,6 @@ const createOfflineSessionDetailLoader =
       .dispatch(fetchOfflineSessionById(params.id))
       .unwrap()
       .catch(() => null);
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
     if (session) {
       store.dispatch(
         fetchUsers({
@@ -295,14 +355,14 @@ const createOfflineSessionDetailLoader =
 
 const createAuditLogsListLoader =
   (store: AppStore) =>
-  async ({ request }: LoaderFunctionArgs) => {
+  async ({ params, request }: LoaderFunctionArgs) => {
     await bootstrap();
     store.dispatch(
-      fetchAuditLogs(
-        readAuditLogsListParams(new URL(request.url).searchParams),
-      ),
+      fetchAuditLogs({
+        ...readAuditLogsListParams(new URL(request.url).searchParams),
+        ...realmScope(params.realmId),
+      }),
     );
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
     return null;
   };
 
@@ -313,9 +373,84 @@ const createAuditLogDetailLoader =
     if (params.id) {
       store.dispatch(fetchAuditLogById(params.id));
     }
-    store.dispatch(fetchRealms({ limit: CATALOG_LIMIT, offset: 0 }));
     return null;
   };
+
+/** Load the full realm catalog once; callers that need it await this. */
+const loadRealmCatalog = async (store: AppStore) => {
+  if (selectRealmOptions(store.getState()).length > 0) {
+    return;
+  }
+  await store
+    .dispatch(fetchRealmOptions())
+    .unwrap()
+    .catch(() => undefined);
+};
+
+/**
+ * Landing: resolve the default realm so the shell pill and the scoped sidebar
+ * links are correct the moment the global overview renders.
+ */
+const createOverviewLoader = (store: AppStore) => async () => {
+  await bootstrap();
+  await loadRealmCatalog(store);
+  await store.dispatch(resolveActiveRealm());
+  return null;
+};
+
+/**
+ * Guard for `/:realmId/...`: validate the path realm against the catalog and
+ * mirror it into the store. An unknown id never renders scoped data.
+ */
+const createRealmGuardLoader =
+  (store: AppStore) =>
+  async ({ params }: LoaderFunctionArgs) => {
+    await bootstrap();
+    await loadRealmCatalog(store);
+    const realm = selectRealmOptions(store.getState()).find(
+      (option) => option.id === params.realmId,
+    );
+    if (!realm) {
+      return redirect("/realms");
+    }
+    if (selectActiveRealmId(store.getState()) !== realm.id) {
+      store.dispatch(setActiveRealm(realm));
+    }
+    return null;
+  };
+
+/**
+ * Unprefixed scoped paths (`/clients`, `/clients/:id`) predate realm scoping.
+ * Redirect them under the active realm; when no realm can be resolved, fall
+ * back to `/realms`. The path comes from the request rather than the splat
+ * param so the bare root (`/clients`, no splat) redirects too.
+ */
+const createUnscopedRedirectLoader =
+  (store: AppStore) =>
+  async ({ request }: LoaderFunctionArgs) => {
+    await bootstrap();
+    const { pathname, search } = new URL(request.url);
+    const splat = pathname.replace(/^\/+/, "");
+    await loadRealmCatalog(store);
+    if (selectActiveRealmId(store.getState()) === null) {
+      await store.dispatch(resolveActiveRealm());
+    }
+    const realmId = selectActiveRealmId(store.getState());
+    if (realmId === null) {
+      return redirect("/realms");
+    }
+    return redirect(`/${realmId}/${splat}${search}`);
+  };
+
+/**
+ * Passes the shell outlet context through the realm-scoped layout route.
+ * React Router's `<Outlet/>` without an explicit `context` resets the outlet
+ * context to `undefined`, so scoped pages would lose the active realm.
+ */
+const RealmScopedOutlet = () => {
+  const context = useOutletContext<ShellOutletContext>();
+  return <Outlet context={context} />;
+};
 
 const createLoginAction = (store: AppStore) => () => {
   // The backend serves the login form; this is a full-page redirect.
@@ -329,6 +464,9 @@ export const createRoutes = (store: AppStore) => {
   const loaders = {
     realmsList: createRealmsListLoader(store),
     realmDetail: createRealmDetailLoader(store),
+    overview: createOverviewLoader(store),
+    realmGuard: createRealmGuardLoader(store),
+    unscopedRedirect: createUnscopedRedirectLoader(store),
     clientsList: createClientsListLoader(store),
     clientDetail: createClientDetailLoader(store),
     usersList: createUsersListLoader(store),
@@ -358,7 +496,11 @@ export const createRoutes = (store: AppStore) => {
           loader: requireAdmin,
           element: <Layout />,
           children: [
-            { path: "overview", element: <Overview /> },
+            {
+              path: "overview",
+              loader: loaders.overview,
+              element: <Overview />,
+            },
             { path: "realms", loader: loaders.realmsList, element: <Realms /> },
             {
               path: "realms/:id",
@@ -366,53 +508,90 @@ export const createRoutes = (store: AppStore) => {
               element: <RealmDetail />,
             },
             {
-              path: "clients",
-              loader: loaders.clientsList,
-              element: <Clients />,
+              // Realm-scoped tree: the guard validates `:realmId` and mirrors
+              // it into the store before any scoped screen loads (ADR-0005).
+              path: ":realmId",
+              loader: loaders.realmGuard,
+              element: <RealmScopedOutlet />,
+              children: [
+                {
+                  path: "clients",
+                  loader: loaders.clientsList,
+                  element: <Clients />,
+                },
+                {
+                  path: "clients/:id",
+                  loader: loaders.clientDetail,
+                  element: <ClientDetail />,
+                },
+                {
+                  path: "users",
+                  loader: loaders.usersList,
+                  element: <Users />,
+                },
+                {
+                  path: "users/:id",
+                  loader: loaders.userDetail,
+                  element: <UserDetail />,
+                },
+                {
+                  path: "roles",
+                  loader: loaders.rolesList,
+                  element: <Roles />,
+                },
+                {
+                  path: "roles/:id",
+                  loader: loaders.roleDetail,
+                  element: <RoleDetail />,
+                },
+                {
+                  path: "sessions",
+                  loader: loaders.sessionsList,
+                  element: <Sessions />,
+                },
+                {
+                  path: "logins",
+                  loader: loaders.loginsList,
+                  element: <Logins />,
+                },
+                {
+                  path: "offline-sessions",
+                  loader: loaders.offlineSessionsList,
+                  element: <OfflineSessions />,
+                },
+                {
+                  path: "offline-sessions/:id",
+                  loader: loaders.offlineSessionDetail,
+                  element: <OfflineSessionDetail />,
+                },
+                {
+                  path: "audit-logs",
+                  loader: loaders.auditLogsList,
+                  element: <AuditLogs />,
+                },
+                {
+                  path: "audit-logs/:id",
+                  loader: loaders.auditLogDetail,
+                  element: <AuditLogDetail />,
+                },
+              ],
             },
-            {
-              path: "clients/:id",
-              loader: loaders.clientDetail,
-              element: <ClientDetail />,
-            },
-            { path: "users", loader: loaders.usersList, element: <Users /> },
-            {
-              path: "users/:id",
-              loader: loaders.userDetail,
-              element: <UserDetail />,
-            },
-            { path: "roles", loader: loaders.rolesList, element: <Roles /> },
-            {
-              path: "roles/:id",
-              loader: loaders.roleDetail,
-              element: <RoleDetail />,
-            },
-            {
-              path: "sessions",
-              loader: loaders.sessionsList,
-              element: <Sessions />,
-            },
-            { path: "logins", loader: loaders.loginsList, element: <Logins /> },
-            {
-              path: "offline-sessions",
-              loader: loaders.offlineSessionsList,
-              element: <OfflineSessions />,
-            },
-            {
-              path: "offline-sessions/:id",
-              loader: loaders.offlineSessionDetail,
-              element: <OfflineSessionDetail />,
-            },
-            {
-              path: "audit-logs",
-              loader: loaders.auditLogsList,
-              element: <AuditLogs />,
-            },
-            {
-              path: "audit-logs/:id",
-              loader: loaders.auditLogDetail,
-              element: <AuditLogDetail />,
-            },
+            // Unprefixed scoped paths (`/clients`, `/clients/:id`) redirect
+            // into the active realm. The static prefix outranks the dynamic
+            // `:realmId` route, so `/clients` is never read as a realm id.
+            ...SCOPED_ROOTS.flatMap((root) => [
+              {
+                path: root,
+                loader: loaders.unscopedRedirect,
+                element: <NotFound />,
+              },
+              {
+                path: `${root}/*`,
+                loader: loaders.unscopedRedirect,
+                element: <NotFound />,
+              },
+            ]),
+            { path: "*", element: <NotFound /> },
           ],
         },
         {
@@ -422,11 +601,10 @@ export const createRoutes = (store: AppStore) => {
           element: <Login />,
         },
         { path: "forbidden", element: <Forbidden /> },
-        { path: "*", element: <NotFound /> },
       ],
     },
   ];
 };
 
-// Vite's base is "/admin-ui/"; React Router wants a basename without the slash.
+// Vite's base is "/id/admin/gui/"; React Router wants a basename without the slash.
 export const base = { basename: basePath === "" ? "/" : basePath };

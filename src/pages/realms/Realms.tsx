@@ -1,6 +1,7 @@
-import { Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useOutletContext, useSearchParams } from "react-router";
+import type { ShellOutletContext } from "@/app/layout";
 import {
   fetchRealms,
   selectRealmsItems,
@@ -12,6 +13,7 @@ import { useAppDispatch, useAppSelector } from "@/shared/lib";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
+import { SearchInput } from "@/shared/ui/search-input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import {
   Table,
@@ -35,6 +37,8 @@ const RealmsSkeleton = () => (
 
 export const Realms = () => {
   const dispatch = useAppDispatch();
+  const { activeRealmId, activateRealm } =
+    useOutletContext<ShellOutletContext>();
   const [searchParams, setSearchParams] = useSearchParams();
   const params = readRealmsListParams(searchParams);
   const items = useAppSelector(selectRealmsItems);
@@ -42,6 +46,20 @@ export const Realms = () => {
   const status = useAppSelector(selectRealmsListStatus);
   const error = useAppSelector(selectRealmsListError);
   const [createOpen, setCreateOpen] = useState(false);
+  const [query, setQuery] = useState(params.q ?? "");
+
+  const updateParams = (patch: Record<string, string | undefined>) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined || value === "") {
+        next.delete(key);
+      } else {
+        next.set(key, value);
+      }
+    }
+    next.set("offset", "0");
+    void setSearchParams(next);
+  };
 
   const goToOffset = (offset: number) => {
     const next = new URLSearchParams(searchParams);
@@ -69,6 +87,35 @@ export const Realms = () => {
           <Plus />
           Create realm
         </Button>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            updateParams({ q: query || undefined });
+          }}
+        >
+          <div className="grid gap-1.5">
+            <label htmlFor="realms-q" className="text-sm font-medium">
+              Search
+            </label>
+            <SearchInput
+              id="realms-q"
+              value={query}
+              placeholder="Name prefix..."
+              clearable={query !== "" || params.q !== undefined}
+              onChange={setQuery}
+              onClear={() => {
+                setQuery("");
+                updateParams({ q: undefined });
+              }}
+            />
+          </div>
+          <Button type="submit" variant="outline">
+            Search
+          </Button>
+        </form>
       </div>
       {status === "loading" && items.length === 0 ? <RealmsSkeleton /> : null}
       {status === "failed" ? (
@@ -103,6 +150,7 @@ export const Realms = () => {
                     <TableHead>Access token</TableHead>
                     <TableHead>Session max</TableHead>
                     <TableHead>Created</TableHead>
+                    <TableHead className="text-right">Active</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -135,6 +183,30 @@ export const Realms = () => {
                         {formatTtl(realm.session_expires_in)}
                       </TableCell>
                       <TableCell>{realm.created_at}</TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex h-7 items-center justify-end">
+                          {realm.id === activeRealmId ? (
+                            <Badge variant="secondary">
+                              <Check />
+                              Active
+                            </Badge>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Activate realm ${realm.name}`}
+                              onClick={() =>
+                                activateRealm({
+                                  id: realm.id,
+                                  name: realm.name,
+                                })
+                              }
+                            >
+                              Activate
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

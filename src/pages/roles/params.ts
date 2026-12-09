@@ -1,8 +1,9 @@
 import { DEFAULT_PAGE_SIZE } from "@/entities/realms";
+import type { RoleType } from "@/entities/roles";
 
 export interface RolesListPageParams {
-  realm_id?: string;
   client_id?: string;
+  role_type?: RoleType;
   limit: number;
   offset: number;
 }
@@ -24,15 +25,18 @@ const readBoundedInt = (
   return parsed;
 };
 
-/** Filter intent lives in the URL (ADR-0002). */
+const readRoleType = (value: string | null): RoleType | undefined =>
+  value === "realm" || value === "client" ? value : undefined;
+
+/** Filter intent lives in the URL (ADR-0002); the realm comes from the path. */
 export const readRolesListParams = (
   searchParams: URLSearchParams,
 ): RolesListPageParams => {
-  const realm_id = searchParams.get("realm_id") ?? undefined;
   const client_id = searchParams.get("client_id") ?? undefined;
+  const role_type = readRoleType(searchParams.get("role_type"));
   return {
-    ...(realm_id ? { realm_id } : {}),
     ...(client_id ? { client_id } : {}),
+    ...(role_type ? { role_type } : {}),
     limit: readBoundedInt(searchParams.get("limit"), DEFAULT_PAGE_SIZE, 1, 200),
     offset: readBoundedInt(searchParams.get("offset"), 0, 0),
   };

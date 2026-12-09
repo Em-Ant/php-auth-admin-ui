@@ -1,15 +1,22 @@
-import { ChevronsUpDown, LogOut, ShieldCheck } from "lucide-react";
-
+import { cn } from "cn";
+import { ChevronsUpDown, Globe, LogOut, ShieldCheck } from "lucide-react";
+import { useCallback } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import {
   requestLogout,
   selectOperatorName,
   selectOperatorRoles,
 } from "@/app/model/operator";
+import {
+  type ActiveRealm,
+  selectActiveRealmId,
+  selectActiveRealmName,
+  setActiveRealm,
+} from "@/app/model/realm";
 import { useTheme } from "@/app/model/theme";
 import { useAppDispatch, useAppSelector } from "@/shared/lib";
 import { Avatar, AvatarFallback } from "@/shared/ui/avatar";
-
+import { Badge } from "@/shared/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,8 +44,14 @@ import {
 } from "@/shared/ui/sidebar";
 import { Switch } from "@/shared/ui/switch";
 import { TooltipProvider } from "@/shared/ui/tooltip";
-import { NAV_GROUPS, pageTitleFor } from "./navigation";
-import type { OperatorOutletContext } from "./outlet-context";
+import {
+  isNavItemActive,
+  NAV_GROUPS,
+  type NavItem,
+  navHref,
+  pageTitleFor,
+} from "./navigation";
+import type { ShellOutletContext } from "./outlet-context";
 
 const getInitials = (name: string | null) =>
   name
@@ -52,11 +65,19 @@ export const Layout = () => {
   const dispatch = useAppDispatch();
   const name = useAppSelector(selectOperatorName);
   const roles = useAppSelector(selectOperatorRoles);
+  const activeRealmId = useAppSelector(selectActiveRealmId);
+  const activeRealmName = useAppSelector(selectActiveRealmName);
   const { isDark, toggle } = useTheme();
   const { pathname } = useLocation();
 
-  const isActive = (href: string) =>
-    pathname === href || pathname.startsWith(`${href}/`);
+  const activateRealm = useCallback(
+    (realm: ActiveRealm) => {
+      dispatch(setActiveRealm(realm));
+    },
+    [dispatch],
+  );
+
+  const isActive = (item: NavItem) => isNavItemActive(item, pathname);
 
   return (
     <TooltipProvider>
@@ -65,16 +86,38 @@ export const Layout = () => {
           <SidebarHeader>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild size="lg" tooltip="Admin UI">
+                <SidebarMenuButton
+                  asChild
+                  size="lg"
+                  tooltip={
+                    activeRealmName === null
+                      ? "Admin UI"
+                      : `Admin UI — ${activeRealmName}`
+                  }
+                  aria-label={
+                    activeRealmName === null
+                      ? "Admin UI"
+                      : `Admin UI, active realm ${activeRealmName}`
+                  }
+                >
                   <Link to="/overview">
                     <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
                       <ShieldCheck className="size-4" />
                     </div>
                     <div className="grid flex-1 text-left text-sm leading-tight">
                       <span className="truncate font-medium">Admin UI</span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        php-auth dashboard
-                      </span>
+                      <Badge
+                        variant="secondary"
+                        className={cn(
+                          "mt-0.5 w-fit max-w-full gap-1",
+                          activeRealmName === null && "text-muted-foreground",
+                        )}
+                      >
+                        <Globe />
+                        <span className="truncate">
+                          {activeRealmName ?? "…"}
+                        </span>
+                      </Badge>
                     </div>
                   </Link>
                 </SidebarMenuButton>
@@ -88,13 +131,13 @@ export const Layout = () => {
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {group.items.map((item) => (
-                      <SidebarMenuItem key={item.href}>
+                      <SidebarMenuItem key={item.title}>
                         <SidebarMenuButton
                           asChild
-                          isActive={isActive(item.href)}
+                          isActive={isActive(item)}
                           tooltip={item.title}
                         >
-                          <Link to={item.href}>
+                          <Link to={navHref(item, activeRealmId)}>
                             <item.icon />
                             <span>{item.title}</span>
                           </Link>
@@ -165,7 +208,17 @@ export const Layout = () => {
             />
           </header>
           <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-            <Outlet context={{ name, roles } satisfies OperatorOutletContext} />
+            <Outlet
+              context={
+                {
+                  name,
+                  roles,
+                  activeRealmId,
+                  activeRealmName,
+                  activateRealm,
+                } satisfies ShellOutletContext
+              }
+            />
           </div>
         </SidebarInset>
       </SidebarProvider>

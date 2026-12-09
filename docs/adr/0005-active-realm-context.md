@@ -1,6 +1,6 @@
 # 0005 — Active realm context
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-01
 
 ## Context
@@ -49,7 +49,8 @@ for the rest of the session.**
 - **The realm comes from context, not from a field.** The Realm filter is
   removed from every list toolbar and the Realm field is removed from the
   create/edit dialogs (`ClientDialogs`, `UserDialogs`, `RoleDialogs`); the slice
-  supplies `realm_id`.
+  supplies `realm_id`. The audit purge dialog is scoped to the active realm too,
+  so no screen but `/realms` reads the realm catalog.
 - **Realm CRUD stays global** under `/realms`. Creating a realm does not switch
   to it; deleting the active realm clears the context and re-resolves the
   default.
@@ -59,39 +60,65 @@ for the rest of the session.**
 
 ### Audit entries without a realm
 
-Some audit entries carry `realm_id = NULL` (for example API-key actions).
-A strictly scoped audit view would hide them. The decision is **open** and
-tracked by the feature; the default if unresolved is a separate "Global"
-audit view rather than mixing them into a realm.
+The `audit_logs.realm_id` column is nullable by design (migration 009 documents it as
+"which realm was affected (NULL for cross-realm ops)"), but the current admin API
+**never writes a NULL**: every audited write is owned by one realm, resolved by the
+controller before the service logs it, and the four delete paths pass
+`$existing?->getRealmId()` only after a controller `404` guard. The nullable column
+that *is* exercised is `actor_id`, which is null for static-API-key writes — not
+`realm_id`. A realm-scoped audit call sends `realm_id=<active>`, and
+`(:realm_id IS NULL OR realm_id = :realm_id)` already excludes any NULL rows.
+
+**Decision:** the audit view stays strictly realm-scoped. There is **no** separate
+"Global" audit view. If a future cross-realm/global writer is added, it ships with
+the read side it needs; a speculative `realm_id IS NULL` mode is not built now.
+
+### Server support
+
+Two additive, authorization-neutral read paths support this decision:
+
+- **`GET /admin/realms`** gains a `q` prefix filter on `name` (mirroring users and
+  clients) for the switcher's search.
+- **`GET /admin/realms/options`** returns every realm as `{ id, name }`, sorted by
+  name, with no pagination — so the switcher, default resolution and the `:realmId`
+  guard never depend on the 200-row `limit` cap.
+
+Neither adds a migration, route prefix, or per-realm authorization.
 
 ### Not in scope
 
-- **Per-realm authorization.** Today `hasRole(ADMIN_ROLE)` grants admin
-  globally; the active realm is a UI context, not a security boundary. Realm
-  scoping here does not stop an admin from acting on another realm through the
-  API. A per-realm authorization model is a server-side change and a separate
-  decision.
+- **Per-realm authorization — decided separately (ADR-0006).** Today
+  `hasRole(ADMIN_ROLE)` grants admin globally; the active realm is a UI context,
+  not a security boundary. Realm scoping here does not stop an admin from acting
+  on another realm through the API. Keeping the global admin role is the chosen
+  option; a per-realm model is a server-side change and a separate feature.
 - **The realm switcher never paginates.** Realms are expected to stay few; the
-  switcher relies on `CATALOG_LIMIT`. A `q` search on `/admin/realms` is the
-  fallback if that changes (it currently has no search param, unlike users and
-  clients).
+  switcher uses `GET /admin/realms/options` (all `{ id, name }`) so it is not
+  bounded by the 200-row `limit` cap, with the `q` filter on `/admin/realms` for
+  search. See *Server support*.
 
 ## Consequences
 
-- Deep links are shareable and reload-safe: `/admin-ui/adc8cc40.../clients`
+- Deep links are shareable and reload-safe: `/id/admin/gui/adc8cc40.../clients`
   reproduces the exact realm.
 - Filters and dialogs shrink: the Realm `EntitySelect` disappears from every
   toolbar and form, and the `realm_id` and its validation leave the page params.
 - `NavItem.href` stops being a static string — it becomes a function of the
   active realm. Landing on `/` must resolve a realm before the sidebar links are
   meaningful.
+- In-page links follow the URL: the shell hands the active realm id to pages
+  through the outlet context (`ShellOutletContext`), and pages build scoped
+  targets with the shared `realmPath` helper, so they never import the app slice
+  (ADR-0003). The `:realmId` layout route forwards that context, because a bare
+  `<Outlet/>` resets it.
 - The realm switcher is the only screen that needs the full realm list, so the
   200-option cap stops being a filter hazard for clients/users/roles.
 - Integration tests that navigate bare paths (`renderRoute("/clients")`) must
   move to realm-prefixed paths, and new tests cover: default-admin resolution,
   activate-stays-put, the shell pill, unknown-realm redirect, and that a scoped
   loader passes `realm_id`.
-- `CONTEXT.md` should gain an **Active realm** entry once this lands.
+- `CONTEXT.md` defines an **Active realm** entry; keep it aligned with ADR-0005
+  and ADR-0006.
 
 ## Revisit when
 

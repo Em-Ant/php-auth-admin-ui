@@ -1,0 +1,94 @@
+name: Deploy
+
+on:
+  push:
+    # Change this if the production branch differs (e.g. `main` after the
+    # realm-context work merges). `real-context` is the branch currently
+    # deployed to the server.
+    branches: [main]
+  workflow_dispatch:
+
+# Never let two FTP deployments overlap.
+concurrency:
+  group: deploy-admin-ui
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    if: "!contains(toJSON(github.event.commits.*.message), '[skip-ci]')"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm check
+
+      - name: Type-check
+        run: pnpm check-types
+
+      - name: Test
+        run: pnpm exec vitest run
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: [test]
+    if: "!contains(toJSON(github.event.commits.*.message), '[skip-ci]')"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Strip environment-specific and dev-only files
+        # The server keeps its own config.json (apiHome/auth.url are per
+        # environment) and must never receive the msw worker. Removing them
+        # from the build means the mirror cannot overwrite the remote
+        # config.json — it never deletes remote files, so the existing one
+        # survives. Breaking config changes are applied to the server by hand.
+        run: rm -f dist/config.json dist/mockServiceWorker.js
+
+      - name: Deploy via lftp
+        env:
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PWD: ${{ secrets.FTP_PWD }}
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          # Remote folder under the FTP home (e.g. "<app>/<gui_dir>"). Kept out
+          # of the repo so the server layout is not published.
+          FTP_TARGET_DIR: ${{ vars.FTP_TARGET_DIR }}
+        run: |
+          : "${FTP_TARGET_DIR:?set the FTP_TARGET_DIR repository variable}"
+          lftp -u "$FTP_USER","$FTP_PWD" "$FTP_HOST" -e "
+            set ftp:ssl-force false;
+            set ssl:verify-certificate false;
+            mirror --reverse --parallel=10 --only-newer --continue --dereference ./dist $FTP_TARGET_DIR;
+            chmod -R g+w $FTP_TARGET_DIR;
+            quit
+          "

@@ -1,4 +1,5 @@
-export { isAbsolute, join } from "./path";
+export { realmScope } from "./params";
+export { isAbsolute, join, realmPath } from "./path";
 export {
   addAppListener,
   useAppDispatch,

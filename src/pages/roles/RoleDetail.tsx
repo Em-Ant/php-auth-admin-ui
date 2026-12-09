@@ -1,8 +1,8 @@
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useOutletContext, useParams } from "react-router";
+import type { ShellOutletContext } from "@/app/layout";
 import { selectClientsItems } from "@/entities/clients";
-import { selectRealmsItems } from "@/entities/realms";
 import {
   deleteRoleThunk,
   fetchRoleById,
@@ -10,7 +10,7 @@ import {
   selectRoleDetailError,
   selectRoleDetailStatus,
 } from "@/entities/roles";
-import { useAppDispatch, useAppSelector } from "@/shared/lib";
+import { realmPath, useAppDispatch, useAppSelector } from "@/shared/lib";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import {
@@ -41,10 +41,11 @@ export const RoleDetail = () => {
   const { id = "" } = useParams();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const { activeRealmId, activeRealmName } =
+    useOutletContext<ShellOutletContext>();
   const detail = useAppSelector(selectRoleDetail);
   const status = useAppSelector(selectRoleDetailStatus);
   const error = useAppSelector(selectRoleDetailError);
-  const realms = useAppSelector(selectRealmsItems);
   const clients = useAppSelector(selectClientsItems);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -69,7 +70,7 @@ export const RoleDetail = () => {
         </CardHeader>
         <CardContent>
           <Button asChild variant="outline" size="sm">
-            <Link to="/roles">
+            <Link to={realmPath(activeRealmId, "/roles")}>
               <ArrowLeft />
               Back to roles
             </Link>
@@ -88,7 +89,7 @@ export const RoleDetail = () => {
         </CardHeader>
         <CardContent>
           <Button asChild variant="outline" size="sm">
-            <Link to="/roles">
+            <Link to={realmPath(activeRealmId, "/roles")}>
               <ArrowLeft />
               Back to roles
             </Link>
@@ -98,9 +99,7 @@ export const RoleDetail = () => {
     );
   }
 
-  const realmName =
-    realms.find((realm) => realm.id === detail.realm_id)?.name ??
-    detail.realm_id;
+  const realmName = activeRealmName ?? detail.realm_id;
   const clientName = detail.client_id
     ? (clients.find((client) => client.id === detail.client_id)?.name ??
       detail.client_id)
@@ -111,7 +110,7 @@ export const RoleDetail = () => {
       <div className="flex items-start justify-between gap-4">
         <div>
           <Button asChild variant="ghost" size="sm" className="-ml-2">
-            <Link to="/roles">
+            <Link to={realmPath(activeRealmId, "/roles")}>
               <ArrowLeft />
               Roles
             </Link>
@@ -177,7 +176,7 @@ export const RoleDetail = () => {
         description="The role is deleted permanently. Assignments and scope-role mappings block the delete."
         confirmLabel="Delete role"
         onConfirm={() => dispatch(deleteRoleThunk(id)).unwrap()}
-        onDone={() => void navigate("/roles")}
+        onDone={() => void navigate(realmPath(activeRealmId, "/roles"))}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 import { ArrowLeft, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useOutletContext, useParams } from "react-router";
+import type { ShellOutletContext } from "@/app/layout";
 import { selectClientsItems } from "@/entities/clients";
 import {
   fetchOfflineSessionById,
@@ -9,9 +10,8 @@ import {
   selectOfflineSessionDetailError,
   selectOfflineSessionDetailStatus,
 } from "@/entities/offline-sessions";
-import { selectRealmsItems } from "@/entities/realms";
 import { selectUsersItems } from "@/entities/users";
-import { useAppDispatch, useAppSelector } from "@/shared/lib";
+import { realmPath, useAppDispatch, useAppSelector } from "@/shared/lib";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import {
@@ -40,10 +40,11 @@ const DetailRow = ({
 export const OfflineSessionDetail = () => {
   const { id = "" } = useParams();
   const dispatch = useAppDispatch();
+  const { activeRealmId, activeRealmName } =
+    useOutletContext<ShellOutletContext>();
   const detail = useAppSelector(selectOfflineSessionDetail);
   const status = useAppSelector(selectOfflineSessionDetailStatus);
   const error = useAppSelector(selectOfflineSessionDetailError);
-  const realms = useAppSelector(selectRealmsItems);
   const users = useAppSelector(selectUsersItems);
   const clients = useAppSelector(selectClientsItems);
   const [revokeOpen, setRevokeOpen] = useState(false);
@@ -68,7 +69,7 @@ export const OfflineSessionDetail = () => {
         </CardHeader>
         <CardContent>
           <Button asChild variant="outline" size="sm">
-            <Link to="/offline-sessions">
+            <Link to={realmPath(activeRealmId, "/offline-sessions")}>
               <ArrowLeft />
               Back to offline sessions
             </Link>
@@ -89,7 +90,7 @@ export const OfflineSessionDetail = () => {
         </CardHeader>
         <CardContent>
           <Button asChild variant="outline" size="sm">
-            <Link to="/offline-sessions">
+            <Link to={realmPath(activeRealmId, "/offline-sessions")}>
               <ArrowLeft />
               Back to offline sessions
             </Link>
@@ -99,9 +100,7 @@ export const OfflineSessionDetail = () => {
     );
   }
 
-  const realmName =
-    realms.find((realm) => realm.id === detail.realm_id)?.name ??
-    detail.realm_id;
+  const realmName = activeRealmName ?? detail.realm_id;
   const userName =
     users.find((user) => user.id === detail.user_id)?.email ?? detail.user_id;
   const clientName =
@@ -112,7 +111,7 @@ export const OfflineSessionDetail = () => {
     <div className="flex flex-col gap-4">
       <div>
         <Button asChild variant="ghost" size="sm" className="-ml-2">
-          <Link to="/offline-sessions">
+          <Link to={realmPath(activeRealmId, "/offline-sessions")}>
             <ArrowLeft />
             Offline sessions
           </Link>

@@ -1,6 +1,15 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { getMockDb } from "@/mocks/db";
 import { mockServer, resetMockDb } from "@/mocks/server";
 import { renderRoute } from "@/test/render-route";
 
@@ -28,36 +37,86 @@ afterAll(() => mockServer.close());
 
 const TEST_REALM = "11111111-1111-1111-1111-111111111111";
 const ADMIN_ROLE_ID = "r0000000-0000-0000-0000-000000000001";
+const SPA_CLIENT = "c0000000-0000-0000-0000-000000000002";
 
 describe("roles flow", () => {
   it("lists roles with scope badges", async () => {
-    renderRoute("/roles");
+    renderRoute(`/${TEST_REALM}/roles`);
 
-    expect(await screen.findByRole("link", { name: "admin" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "admin" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "viewer" })).toBeInTheDocument();
   });
 
-  it("creates a realm role", async () => {
+  it("filters to realm roles", async () => {
     const user = userEvent.setup();
-    renderRoute("/roles");
+    const { router } = renderRoute(`/${TEST_REALM}/roles`);
 
-    await user.click(await screen.findByRole("button", { name: "Create role" }));
+    await screen.findByRole("link", { name: "viewer" });
+    await user.selectOptions(screen.getByLabelText("Realm or client"), "realm");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "viewer" })).toBeNull(),
+    );
+    expect(screen.getByRole("link", { name: "admin" })).toBeInTheDocument();
+    expect(
+      new URLSearchParams(router.state.location.search).get("role_type"),
+    ).toBe("realm");
+  });
+
+  it("filters to one client's roles", async () => {
+    const user = userEvent.setup();
+    const { router } = renderRoute(`/${TEST_REALM}/roles`);
+
+    await screen.findByRole("link", { name: "admin" });
+    await user.selectOptions(
+      screen.getByLabelText("Realm or client"),
+      SPA_CLIENT,
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "admin" })).toBeNull(),
+    );
+    expect(screen.getByRole("link", { name: "viewer" })).toBeInTheDocument();
+    expect(
+      new URLSearchParams(router.state.location.search).get("client_id"),
+    ).toBe(SPA_CLIENT);
+  });
+
+  it("creates a realm role in the active realm", async () => {
+    const user = userEvent.setup();
+    renderRoute(`/${TEST_REALM}/roles`);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Create role" }),
+    );
     const dialog = await screen.findByRole("dialog");
-    await user.selectOptions(within(dialog).getByLabelText("Realm"), [TEST_REALM]);
     await user.type(within(dialog).getByLabelText("Name"), "auditor");
-    await user.click(within(dialog).getByRole("button", { name: "Create role" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Create role" }),
+    );
 
-    expect(await screen.findByRole("link", { name: "auditor" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "auditor" }),
+    ).toBeInTheDocument();
+    expect(
+      getMockDb().roles.find((role) => role.name === "auditor")?.realm_id,
+    ).toBe(TEST_REALM);
   });
 
   it("shows the delete guard message for assigned roles", async () => {
     const user = userEvent.setup();
-    renderRoute(`/roles/${ADMIN_ROLE_ID}`);
+    renderRoute(`/${TEST_REALM}/roles/${ADMIN_ROLE_ID}`);
 
-    expect(await screen.findByRole("heading", { name: "admin" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "admin" }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete role" }));
     const confirm = await screen.findByRole("alertdialog");
-    await user.click(within(confirm).getByRole("button", { name: "Delete role" }));
+    await user.click(
+      within(confirm).getByRole("button", { name: "Delete role" }),
+    );
 
     expect(
       await screen.findByText(

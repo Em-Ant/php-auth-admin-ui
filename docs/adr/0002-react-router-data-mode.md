@@ -18,7 +18,7 @@ Use React Router in **data mode**: `createBrowserRouter` plus `RouterProvider`,
 configured from route objects in `src/app/routes.tsx`.
 
 - **Basename** comes from `import.meta.env.BASE_URL`, because the app is served
-  under `/admin-ui/`.
+  under `/id/admin/gui/`.
 - **Bootstrapping** happens in the root route loader: runtime config is
   fetched and Keycloak initialized exactly once through the memoized promise
   in `src/app/bootstrap.ts`; the signed-in operator is then hydrated into the
@@ -69,9 +69,10 @@ Declarative mode and framework/SSR mode are both rejected for now.
 - Because data loaders dispatch fire-and-forget thunks, navigation is not
   blocked on the API; the destination renders immediately with its slice's
   loading state.
-- The production host must rewrite `/admin-ui/*` to `index.html`. `vite
-  preview` supplies that fallback; a plain static folder does not, so a refresh
-  on a deep link would otherwise be a 404.
+- The production host must rewrite `/id/admin/gui/*` to `index.html`. In the
+  deployed setup the php-auth backend's controller supplies that fallback;
+  `vite preview` supplies it locally. A plain static folder does not, so a
+  refresh on a deep link would otherwise be a 404.
 - Loader return values are not used for data, so there is no second cache and
   no revalidation semantics to reconcile with Redux. Revisiting a screen
   re-dispatches its fetch.

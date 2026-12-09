@@ -25,9 +25,12 @@ const request = async <T>(call: Promise<Result<T, ResponseFailure>>) =>
     },
   );
 
+export type RoleType = "realm" | "client";
+
 export interface RolesListParams {
   realm_id?: string;
   client_id?: string;
+  role_type?: RoleType;
   limit: number;
   offset: number;
 }
@@ -42,6 +45,9 @@ export const listRoles = (params: RolesListParams) => {
   }
   if (params.client_id) {
     query.set("client_id", params.client_id);
+  }
+  if (params.role_type) {
+    query.set("role_type", params.role_type);
   }
   return request<ListEnvelope<Role>>(
     appApiClient.get<ListEnvelope<Role>>(
