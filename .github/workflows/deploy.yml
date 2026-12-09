@@ -75,6 +75,9 @@ jobs:
         # survives. Breaking config changes are applied to the server by hand.
         run: rm -f dist/config.json dist/mockServiceWorker.js
 
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
       - name: Deploy via lftp
         env:
           FTP_USER: ${{ secrets.FTP_USER }}
